@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  # Mints the OIDC token that npm trades for a short-lived publish credential.
+  id-token: write
+
+jobs:
+  # Node 26 is the line the release is built on; this proves the minimum `engines` states, 24.21.0.
+  # `npm install` takes `@phis/contracts` from the registry, so the contracts release of the same
+  # Major.Minor is published first.
+  node-minimum:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.21.0'
+
+      - run: npm install
+
+      - run: npm run lint
+
+      - run: npm run typecheck
+
+      - run: npm test
+
+      # The host's copy must run where a Site's node_modules are broken or absent: one file, no dependency.
+      - name: The bundle starts without node_modules
+        run: |
+          npm run build
+          empty="$(mktemp -d)"
+          cp dist/phis-site.mjs "$empty/"
+          cd "$empty" && node phis-site.mjs --version && node phis-site.mjs --help > /dev/null
+
+  publish:
+    needs: node-minimum
+    runs-on: ubuntu-latest
+    # Holds the job until a reviewer releases it, and narrows which runs npm will
+    # accept an OIDC token from. The name must match the trusted publisher on npmjs.com.
+    environment: npm-publish
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26.14.0'
+          registry-url: https://registry.npmjs.org
+
+      - name: Set up npm for trusted publishing
+        run: npm install -g npm@12.2.3
+
+      - name: Refuse a tag that disagrees with package.json
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "Tag $GITHUB_REF_NAME carries $tag, package.json says $pkg" >&2
+            exit 1
+          fi
+
+      - run: npm install
+
+      - run: npm run lint
+
+      - run: npm run typecheck
+
+      # No build step: `npm publish` runs prepack, which builds the bundle the tarball carries.
+      - name: Publish
+        run: npm publish
