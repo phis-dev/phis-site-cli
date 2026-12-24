@@ -230,6 +230,17 @@ describe("area", () => {
     expect(site.requests[1]!.json.file.parts.structure.areas.public.tree.layoutNodes).toEqual([{ id: "n1", config: { b: 2, c: 3 } }]);
   });
 
+  it("refuses to patch a Widget's content, which would change nothing", async () => {
+    const tree = { layoutNodes: [], contentWidgets: [{ id: "w1", config: {}, contentBinding: { storage: "text", sourceField: "text" } }] };
+    const content = { w1: { storage: "text" as const, value: "Live", published: true } };
+    site.answers["POST /cms/export"] = () => ({
+      body: { file: transferFile({ structure: { version: 2, areas: { public: { tree, content } }, contents: [] } }) },
+    });
+    expect(await run("area", "set", "--area", "public", "--node", "w1", "--config", "{\"text\":\"x\"}")).toBe(1);
+    expect(site.calls()).toEqual(["POST /cms/export"]);
+    expect(host.err.join("\n")).toMatch(/is its content, which area set does not write/u);
+  });
+
   it("reverts and publishes the half the revision belongs to", async () => {
     site.answers["POST /cms/revisions/restore"] = () => ({
       body: { site: "acme", area: "public", part: "structure", restoredFromRevisionId: 3, revisionId: 9, published: false,

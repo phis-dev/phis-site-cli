@@ -86,6 +86,24 @@ describe.runIf(CAN_LINK_FILES && process.platform === "linux")("update", () => {
     expect(existsSync(path.join(host.root, ".phis", "build", "result.json"))).toBe(false);
   });
 
+  it.each([false, true])("says a build ended for lack of memory, where it wrote an answer: %s", async (wrote) => {
+    host = await createTestHost({ buildUnit: true });
+    fakePackageManager(host, [], true);
+    host.systemctlCode = async (args) => {
+      if (args[0] !== "start") return 0;
+      if (wrote) await host.run("build-run", "acme");
+      return 1;
+    };
+    host.systemctlOutput = (args) => (args[0] === "show" ? "oom-kill" : undefined);
+    expect(await host.run("update", "acme")).toBe(1);
+    expect(host.systemctl).toContainEqual(["show", "-p", "Result", "--value", "phis-site-acme@build.service"]);
+    const said = host.err.join("\n");
+    expect(said).toMatch(/The build of acme failed: it was ended for lack of memory/u);
+    expect(said).toContain("buildMemoryMaxMb");
+    expect(said).toContain("The running Site was not touched.");
+    expect(host.linkOf("single")).toBe("");
+  });
+
   it("stops before installing anything where the versions do not share Major.Minor", async () => {
     host = await createTestHost();
     const commands: string[] = [];

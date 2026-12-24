@@ -60,6 +60,8 @@ export type TestHost = {
   systemctl: string[][];
   /** What `ready` answers per port; the default is ready on the release the link leads to. */
   ready: Record<number, (release: string | null) => { ready: boolean; release: string | null } | null>;
+  /** Overrides what a `systemctl` call prints. */
+  systemctlOutput: (args: readonly string[]) => string | undefined;
   /** Overrides the exit code of a `systemctl` call. */
   systemctlCode: (args: readonly string[]) => number | Promise<number>;
   run(...argv: string[]): Promise<number>;
@@ -130,6 +132,7 @@ export async function createTestHost(options: { instances?: number; buildUnit?: 
     systemctl: [],
     ready: {},
     systemctlCode: () => 0,
+    systemctlOutput: () => undefined,
     ctx: undefined as unknown as PhisSiteContext,
     async run(...argv) {
       return runPhisSite(argv, host.ctx);
@@ -181,7 +184,7 @@ export async function createTestHost(options: { instances?: number; buildUnit?: 
     systemctl: async (args) => {
       host.systemctl.push([...args]);
       const code = await host.systemctlCode(args);
-      return { code, output: code === 0 ? "" : "Access denied" };
+      return { code, output: host.systemctlOutput(args) ?? (code === 0 ? "" : "Access denied") };
     },
     registry: () => registry,
     sleep: async (ms) => { clock += ms; },

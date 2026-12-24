@@ -187,6 +187,10 @@ builds itself, behind the same lock: `flock` on `build-<n>.lock` in `buildLockDi
 slots (one by default). A killed build frees its slot. Interrupting `update` does not stop the unit: the next
 `update` says that the earlier build is still running and waits for it before it asks for its own.
 
+Where the unit answers with no release, `update` asks `systemctl show -p Result` of it. On `oom-kill` the build
+was ended for lack of memory -- by `buildMemoryMaxMb`, the Site's slice or the host -- and `update` says so,
+naming `buildMemoryMaxMb`. A build switches nothing: the running Site is not touched.
+
 ### Releases and instances
 
 `phis-site release list` shows the releases on this host, newest first.
@@ -342,6 +346,14 @@ file down. The routes are planned separately, so translations into a locale that
 are refused until the settings are imported (`--parts settings`). `--json` adds `routes`, one entry per route;
 `publish` is what the command was asked.
 
+A file holds one value per Widget, the one that was exported: the published one, else the current one. An import
+writes a Widget's text or picture only where the file's value differs from what the Site would export for it.
+Where it is the same, nothing is written: a newer edit that is not published stays as it is, and `--publish` does
+not put it live. Where the file does carry a different value for a Widget, the file wins: it is written as a new
+current version, over an unpublished edit too. The earlier versions stay stored, but no command or page lists or
+restores them: to keep such an edit, publish it on the Site and put it into the file (export again) before you
+import.
+
 `phis-site publish --only <scope>... [--revision <id>] [--preset <module id>#<preset key>]
 [--texts-by-others publish|keep]` publishes the open Working Drafts of the named scopes, as a publish in the
 Builder does. That is not the same as `import --publish`: a Page or structure goes live with every text of its
@@ -359,6 +371,10 @@ listed again and nothing is published.
 ### Areas, Themes, Pages, translations
 
 `area show|modules|set|revert` and `theme use` take the flags of `phis area` and `phis theme use`.
+`area set` changes a node's config, not a Widget's content: a patch of the field that holds a Widget's text or
+picture is refused (change it in the Builder or the Editor, or in the value of an export that you import). The
+content of every Widget is left as it is, so a text or picture with a newer edit that is not published keeps that
+edit, and `--publish` does not put it live.
 `area revert --publish` publishes a structure as the Builder does: every text of that tree that is not published
 yet goes live with it, which `phis area revert --publish` on the Core host does not do. It takes
 `--texts-by-others` as `publish`; where it stops, the reverted tree stays a Draft and the command names the
@@ -381,6 +397,11 @@ as `phis grant`, under the rules of the grant routes (nobody grants to themselve
 searches the member list; a ladder Manager without the right to it uses the user id. `role set` and `grant team`
 read the record and save it whole, and the routes take no version: an edit made in between is overwritten. `locale
 list|add|del|default --locale <code>`.
+
+A member token cannot change an Admin or Maintainer, or make anybody one (`403 member_token_role_reserved`): the
+rule covers the roles of a person, granting, revoking and disabling. A token with the Members right may still
+change a Team's grants (`grant team`), and with them the Core roles and ladder levels every member of that Team
+holds through it, a Maintainer among them. A Team can never hold Admin, Maintainer or Staff.
 
 ### Add-ons, CDN, Media
 

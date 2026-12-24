@@ -97,9 +97,14 @@ async function buildInUnit(
     const started = await ctx.systemctl(["start", "--no-ask-password", unit]);
     const answer = readJson<BuildAnswer>(files.result);
     if (answer?.id === id && answer.ok) return answer.result;
-    const reason = answer?.id === id && !answer.ok
-      ? answer.error
-      : `${unit} gave no result (systemctl start exit ${started.code}: ${started.output || "no message"})`;
+    // Asked even where the build wrote an error itself: it may see its child die before systemd stops it.
+    const killed = (await ctx.systemctl(["show", "-p", "Result", "--value", unit])).output.trim() === "oom-kill";
+    const reason = killed
+      ? `it was ended for lack of memory (${unit}: oom-kill). buildMemoryMaxMb is the build's memory limit `
+        + "(phis site config set limits, then render and install the units again). The running Site was not touched."
+      : answer?.id === id && !answer.ok
+        ? answer.error
+        : `${unit} gave no result (systemctl start exit ${started.code}: ${started.output || "no message"})`;
     throw new PhisSiteRefusal(`The build of ${target.key} failed: ${reason}\n${logTail(files.log)}`);
   });
 }

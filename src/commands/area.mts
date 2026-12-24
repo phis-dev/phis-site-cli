@@ -25,6 +25,21 @@ import {
   type PhisPublished,
 } from "../transfer.mts";
 
+/**
+ * The field of an `area set` patch that is a Widget's content and not its config, or null: the content of a
+ * Widget that has some is written from the file's `content`, so a patch of that field would change nothing.
+ */
+function findContentPatch(
+  area: { tree: Record<string, unknown>; content: Record<string, unknown> },
+  node: string,
+  patch: Record<string, unknown>,
+): string | null {
+  const widgets = Array.isArray(area.tree.contentWidgets) ? area.tree.contentWidgets as Array<Record<string, unknown> | null> : [];
+  const binding = widgets.find((widget) => widget?.id === node)?.contentBinding as { sourceField?: unknown } | undefined;
+  if (typeof binding?.sourceField !== "string" || !area.content[node]) return null;
+  return Object.hasOwn(patch, binding.sourceField) ? binding.sourceField : null;
+}
+
 export function readAreaFlag(value: string) {
   const area = value.toLowerCase();
   if (!isPhiCmsAreaKey(area)) {
@@ -113,6 +128,11 @@ export const PHIS_SITE_AREA_COMMANDS: readonly PhisSiteCommand[] = [
       const file = await exportSiteFile(member, ["structure"]);
       const current = file.parts.structure?.areas[area];
       if (!current) throw new PhisSiteRefusal(`The ${area} Area of ${member.target.key} has no published structure.`);
+      const contentField = findContentPatch(current, node, patch as Record<string, unknown>);
+      if (contentField) {
+        throw new PhisSiteRefusal(`"${contentField}" of Widget ${node} is its content, which area set does not write. `
+          + "Change it in the Builder or the Editor, or in the value of an export that you import.");
+      }
       const tree = edit(() => patchPhisAreaNode(current.tree, node, patch as Record<string, unknown>));
       return runImport(ctx, member, {
         file: narrowPhisSiteTransferFile(file, "structure", area, tree),
