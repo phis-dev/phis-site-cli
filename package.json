@@ -1,6 +1,6 @@
 {
   "name": "@phis/site-cli",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "type": "module",
   "description": "PhiS Site CLI (phis-site): builds, releases and maintains a PhiS Site on its own host.",
   "license": "Apache-2.0",

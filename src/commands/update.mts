@@ -8,6 +8,7 @@ import type { PhisSiteCommand, PhisSiteInput } from "../command.mts";
 import type { PhisSiteContext } from "../context.mts";
 import { assertPhisSiteExists, resolvePhisCommandSite, type PhisSiteTarget } from "../host.mts";
 import { checkPhisSiteStaticPoolBeforeBuild } from "../instances.mts";
+import { phisSiteBuildCredentials } from "../keys.mts";
 import { readSiteModuleList } from "../modules.mts";
 import { PhisSiteRefusal } from "../refusal.mts";
 import { PHIS_DRAIN_WAIT_SECONDS, readPhisSiteRelease } from "../releases.mts";
@@ -112,10 +113,11 @@ async function buildInUnit(
 async function buildHere(
   ctx: PhisSiteContext,
   target: PhisSiteTarget,
-  input: { packageManager?: PhiSiteScaffoldPackageManager; command: PhisSiteInput },
+  input: { packageManager?: PhiSiteScaffoldPackageManager; command: PhisSiteInput; buildEnv: Record<string, string> },
 ) {
   return withPhisBuildLock(ctx, () => ctx.err("Waiting for another build on this host."), () => runPhisSiteBuild(ctx, target, {
     packageManager: input.packageManager,
+    buildEnv: input.buildEnv,
     io: {
       // A --json answer is the only thing on stdout.
       out: input.command.json ? () => undefined : ctx.out,
@@ -133,11 +135,13 @@ async function runUpdate(ctx: PhisSiteContext, input: PhisSiteInput) {
   // Before anything is installed or built: what would otherwise stop it after the build.
   readSiteModuleList(target.root, target.key);
   if (target.host) await checkPhisSiteStaticPoolBeforeBuild(target.host);
+  // The build unit loads the key itself; a build of this process has to be told where it is.
+  const buildEnv = target.host?.buildUnit ? {} : phisSiteBuildCredentials(ctx.env, target.root);
   await openPhisSiteCore(ctx, target);
   const packageManager = readPackageManagerFlag(input);
   const built = target.host?.buildUnit
     ? await buildInUnit(ctx, target, target.host.buildUnit, { packageManager, json: input.json })
-    : await buildHere(ctx, target, { packageManager, command: input });
+    : await buildHere(ctx, target, { packageManager, command: input, buildEnv });
 
   // Told right after the build, with no instance on it: until then its pictures would count as unused.
   let report = target.host ? await reportPhisSiteAfterChange(ctx, target) : null;

@@ -36,6 +36,17 @@ export function readPhisSiteKeyFile(siteRoot: string) {
   );
 }
 
+/**
+ * What a build started outside the Site's build unit adds to its environment: `next build` runs the Site's code,
+ * which reads the key from `$CREDENTIALS_DIRECTORY/phis-site-credential`. The key file is named like the
+ * credential, so its directory serves. A variable that is set already stays.
+ */
+export function phisSiteBuildCredentials(env: Record<string, string | undefined>, siteRoot: string): Record<string, string> {
+  if (env.CREDENTIALS_DIRECTORY?.trim()) return {};
+  readPhisSiteKeyFile(siteRoot);
+  return { CREDENTIALS_DIRECTORY: path.dirname(path.join(siteRoot, PHIS_SITE_CREDENTIAL_FILE)) };
+}
+
 /** The member's token (T2), `config/phis-member-token` unless `--token-file` names another file. */
 export function readPhisMemberTokenFile(siteRoot: string, tokenFile?: string) {
   const file = tokenFile ?? path.join(siteRoot, PHIS_SITE_MEMBER_TOKEN_FILE);

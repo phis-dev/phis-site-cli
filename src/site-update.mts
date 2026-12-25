@@ -16,6 +16,8 @@ export async function runSiteUpdateAfterInstall(input: {
   siteCliVersion: string;
   /** The Site's Server Actions key, for the build only (instances.mts). */
   serverActionsKey: string;
+  /** What else the build itself needs, outside the build unit: where the Site's key is (keys.mts). */
+  buildEnv?: Record<string, string>;
   runPackage: typeof runPhiSitePackageCommand;
   out: (line: string) => void;
   warn: (line: string) => void;
@@ -38,6 +40,7 @@ export async function runSiteUpdateAfterInstall(input: {
   }
   await input.runPackage(input.siteRoot, input.manager, ["run", "typecheck"], {}, input.output);
   await input.runPackage(input.siteRoot, input.manager, ["run", "build"], {
+    ...input.buildEnv,
     NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: input.serverActionsKey,
   }, input.output);
   const release = await buildPhiSiteReleaseArtifact(input.siteRoot, { siteCliVersion: input.siteCliVersion });

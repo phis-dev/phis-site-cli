@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -46,6 +46,49 @@ describe.runIf(CAN_LINK_FILES && process.platform === "linux")("update", () => {
     expect(await host.run("update", "acme", "--use")).toBe(0);
     expect(host.systemctl).toEqual([["restart", "--no-ask-password", "phis-site-acme.service"]]);
     expect(host.linkOf("single")).not.toBe("");
+  });
+
+  /** What `update` adds to the environment of `next build`. */
+  async function buildEnvironment(options: { buildUnit?: boolean; env?: Record<string, string> } = {}) {
+    host = await createTestHost({ buildUnit: options.buildUnit });
+    host.ctx.env = { ...host.ctx.env, ...options.env };
+    fakePackageManager(host, []);
+    const fake = host.ctx.runPackage;
+    let seen: Record<string, string> | undefined;
+    host.ctx.runPackage = async (...call) => {
+      if (call[2].join(" ") === "run build") seen = call[3];
+      await fake(...call);
+    };
+    if (options.buildUnit) host.systemctlCode = async (args) => (args[0] === "start" ? host.run("build-run", "acme") : 0);
+    expect(await host.run("update", "acme")).toBe(0);
+    return seen!;
+  }
+
+  it("tells a build of its own where the Site's key is", async () => {
+    const env = await buildEnvironment();
+    expect(env.CREDENTIALS_DIRECTORY).toBe(path.join(host.root, "config"));
+  });
+
+  it("leaves a CREDENTIALS_DIRECTORY that is set as it is", async () => {
+    const env = await buildEnvironment({ env: { CREDENTIALS_DIRECTORY: "/run/credentials/acme" } });
+    expect(env).not.toHaveProperty("CREDENTIALS_DIRECTORY");
+  });
+
+  it("adds none in the build unit, where systemd has set it", async () => {
+    const env = await buildEnvironment({ buildUnit: true });
+    expect(env).not.toHaveProperty("CREDENTIALS_DIRECTORY");
+  });
+
+  it("is refused before anything is installed where the Site has no key", async () => {
+    host = await createTestHost();
+    const commands: string[] = [];
+    fakePackageManager(host, commands);
+    const key = path.join(host.root, "config", "phis-site-credential");
+    rmSync(key);
+    expect(await host.run("update", "acme")).toBe(1);
+    expect(host.err.join("\n")).toContain(`${key} does not exist;`);
+    expect(host.err.join("\n")).toContain("phis-site credential generate");
+    expect(commands).toEqual([]);
   });
 
   it("asks the build unit, which builds under the lock and answers through .phis/build", async () => {

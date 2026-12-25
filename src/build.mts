@@ -65,7 +65,7 @@ function syncPoolBesideSwitches(
 export async function runPhisSiteBuild(
   ctx: PhisSiteContext,
   target: PhisSiteTarget,
-  options: { packageManager?: PhiSiteScaffoldPackageManager; io: PhisSiteBuildIo },
+  options: { packageManager?: PhiSiteScaffoldPackageManager; io: PhisSiteBuildIo; buildEnv?: Record<string, string> },
 ) {
   const hold = phisSiteBuildHoldFile(target.root);
   mkdirSync(path.dirname(hold), { recursive: true, mode: 0o750 });
@@ -76,7 +76,7 @@ export async function runPhisSiteBuild(
 async function buildHeld(
   ctx: PhisSiteContext,
   target: PhisSiteTarget,
-  options: { packageManager?: PhiSiteScaffoldPackageManager; io: PhisSiteBuildIo },
+  options: { packageManager?: PhiSiteScaffoldPackageManager; io: PhisSiteBuildIo; buildEnv?: Record<string, string> },
 ) {
   const { io } = options;
   // Before anything is written: without the list the Site would be built as one with no Modules.
@@ -109,6 +109,7 @@ async function buildHeld(
     core: lazyPhisSiteCore(ctx, target),
     siteCliVersion: ctx.version,
     serverActionsKey: serverActionsKey.key,
+    buildEnv: options.buildEnv,
     runPackage: ctx.runPackage,
     out: io.out,
     warn: io.err,

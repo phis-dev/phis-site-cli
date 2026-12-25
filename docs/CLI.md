@@ -187,6 +187,12 @@ builds itself, behind the same lock: `flock` on `build-<n>.lock` in `buildLockDi
 slots (one by default). A killed build frees its slot. Interrupting `update` does not stop the unit: the next
 `update` says that the earlier build is still running and waits for it before it asks for its own.
 
+A build needs the Site's key, because `next build` runs the Site's code, which asks Core. The build unit loads it
+(`LoadCredential`, rendered by `phis site config systemd` from Core 0.18.1 on). A build that `update` runs itself
+gets `CREDENTIALS_DIRECTORY=<site>/config`, the directory of `config/phis-site-credential`, unless the variable
+is set already; without that file `update` stops before it installs. `next dev` and `next start` run by hand
+need the variable set the same way.
+
 Where the unit answers with no release, `update` asks `systemctl show -p Result` of it. On `oom-kill` the build
 was ended for lack of memory -- by `buildMemoryMaxMb`, the Site's slice or the host -- and `update` says so,
 naming `buildMemoryMaxMb`. A build switches nothing: the running Site is not touched.
